@@ -11,6 +11,10 @@ const BARE_HOSTS = {
 // so a check of this site is served straight from the Worker instead.
 const OWN_HOSTS = new Set(["spacesonlabs.com", ...Object.keys(BARE_HOSTS)]);
 
+// The game's engine is ~40 MB, over the 25 MiB static asset limit, so dist holds only its brotli copy
+// and the Worker serves that copy as the engine with Content-Encoding: br.
+const GAME_ENGINE = "/lightitdown/play/index.wasm";
+
 const HSTS = "max-age=31536000";
 const REFERRER_POLICY = "strict-origin-when-cross-origin";
 
@@ -45,9 +49,27 @@ export default {
     if (url.pathname === "/api/errors" && url.protocol === "https:" && !BARE_HOSTS[url.hostname]) {
       return withHsts(await handleErrorReport({ request, limiter: errorLimiter }));
     }
+    if (url.pathname === GAME_ENGINE && url.protocol === "https:" && !BARE_HOSTS[url.hostname]) {
+      return serveGameEngine(request, env);
+    }
     return serveSite(request, env);
   },
 };
+
+async function serveGameEngine(request, env) {
+  const brotli = await env.ASSETS.fetch(new Request(new URL(`${GAME_ENGINE}.br`, request.url), { method: request.method }));
+  if (!brotli.ok) {
+    return withHsts(brotli);
+  }
+  const headers = new Headers({
+    "content-type": "application/wasm",
+    "content-encoding": "br",
+    "cache-control": "public, max-age=3600",
+    "strict-transport-security": HSTS,
+    "x-content-type-options": "nosniff",
+  });
+  return new Response(brotli.body, { status: 200, headers, encodeBody: "manual" });
+}
 
 async function serveSite(request, env) {
   const url = new URL(request.url);

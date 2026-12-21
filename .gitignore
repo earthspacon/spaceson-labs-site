@@ -4,3 +4,5 @@ dist/
 !worker/check/test/fixtures/tiny-repo/node_modules/
 .wrangler/
 .dev.vars
+# Light It Down web build: projects/lumi-leap/.agents/build-web.sh
+public/lightitdown/play/
